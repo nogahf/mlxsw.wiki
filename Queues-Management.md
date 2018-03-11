@@ -5,6 +5,7 @@
 2. [PRIO](#prio)
     1. [Offloading PRIO](#offloading-prio)
     2. [PRIO Statistics](#prio-statistics)
+   3. [Setting a qdisc on a child](#grafting-to-prio)
 3. [RED](#red)
     1. [About RED](#about-red)
     2. [Offloading RED](#offloading-red)
@@ -69,6 +70,8 @@ PRIO enforces strict priority between its bands. Packets will be sent
 from band `X` only if there are no packets enqueued in bands `0..(X-1)`.
 For a full description please refer to the [Further Resources
 Section](#further-resources). <br/>
+It is possible to set a qdisc on each band. Currently, offloading is supported
+only for RED as a child.
 
 #### Offloading PRIO
 
@@ -106,7 +109,9 @@ Children of PRIO are not displayed unless they are configured with a
 qdisc. Adding the word `invisible` to the show command will show these
 children, but not their offloaded counter queue.
 
-The statistics represent the sum of the statistics of all the bands. <br/>
+The statistics represent the sum of the statistics of all the bands.
+If there is RED on any of its children, the child drops will be counted by the
+parent as well.<br/>
 When using PRIO, lower priority bands can be starved as long as there
 are packeted enqueued in higher priority bands. In this situation,
 packets might be dropped due to timeouts. These drops are not counted as
@@ -129,6 +134,27 @@ $ ethtool -S sw1p1 | grep tc_transmit_queue_tc
 
 **Note:** These traffic classes correspond to PRIO bands according to
 the following formula: `TC = 7 - PRIO band`.
+
+
+#### Grafting to PRIO
+PRIO bands have by default FIFO qdisc, which is invisible. It is possible to
+graft there another qdisc. The parent id for setting a child on PRIO qdisc with
+handle X on band number Y is X:(Y+1).<br/>
+If PRIO is offloaded and it child is offload-able as a child of PRIO, it will be
+automatically offloaded.<br/>
+The operation of connecting a child to parent is called grafting.<br/>
+Grafting of offloaded qdisc are allowed only once, for the original parent.
+Trying to relocate an offloaded qdisc or to graft it with more than one parent
+will result in the child qdisc in question to stop being offloaded.
+
+Changing the priomap of PRIO when there are offloaded qdisc on its bands is
+possible but highly unrecommended. It will result in every child qdisc that is
+set on a changed band losing the hardware stats from the last time it was touched
+(for changing or stats requesting) till the priomap change.
+
+**Note:** Deleting a child of PRIO won't set the software queue back to the
+default FIFO. It will disable this queue. This won't effect the hardware queue that
+will be set back to the default state.
 
 RED
 ---
@@ -174,7 +200,7 @@ When offloading RED it is recommended to specify `min`, `max` and
 `probability` and not rely on the default values.
 
 **Note:** RED is only supported on top of physical ports and only as a
-root qdisc.<br/>
+root qdisc or as a [child of PRIO](#grafting-to-prio).<br/>
 **Note:** Configuring both DCB and RED on the same port is not supported.
 
 Example:
